@@ -1,24 +1,20 @@
-name: Reusable Docker Build & Push
+name: Docker Push
 
 on:
   workflow_call:
     inputs:
       image_name:
-        description: Docker Hub repository name (without username prefix)
-        required: false
         type: string
-        default: prept
+        required: false
+        default: "prept"
       environment:
-        description: Target environment name for build context
-        required: false
         type: string
-        default: production
+        required: false
+        default: "production"
     secrets:
       DOCKERHUB_USERNAME:
-        description: Docker Hub username
         required: true
       DOCKERHUB_TOKEN:
-        description: Docker Hub access token
         required: true
       NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:
         required: false
@@ -26,76 +22,49 @@ on:
         required: false
       NEXT_PUBLIC_APP_URL:
         required: false
-      NEXT_PUBLIC_CLERK_BILLING_ENABLED:
-        required: false
     outputs:
       image_tag:
-        description: Immutable commit-SHA Docker image reference pushed to Docker Hub
-        value: ${{ jobs.build-and-push.outputs.image_tag }}
-      image_digest:
-        description: Published Docker image digest
-        value: ${{ jobs.build-and-push.outputs.image_digest }}
+        value: ${{ jobs.docker-push.outputs.image_tag }}
 
 permissions:
   contents: read
 
 jobs:
-  build-and-push:
-    name: Build & Push Docker Image
+  docker-push:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     outputs:
-      image_tag: ${{ steps.image-ref.outputs.sha_tag }}
-      image_digest: ${{ steps.push.outputs.digest }}
+      image_tag: ${{ steps.tag.outputs.image_tag }}
 
     steps:
-      # 1. Check out source code and Dockerfile
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-      # 2. Set up Docker Buildx
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
-      # 3. Authenticate with Docker Hub using GitHub Secrets
-      - name: Log in to Docker Hub
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      # Log in to Docker Hub using repository secrets
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # 4. Generate deterministic commit SHA and latest tags
-      - name: Generate Docker image metadata
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ secrets.DOCKERHUB_USERNAME }}/${{ inputs.image_name }}
-          tags: |
-            type=sha,prefix=,format=short
-            type=raw,value=${{ github.sha }}
-            type=raw,value=latest
+      # Save full image tag (username/repo:commit-sha) for CD job
+      - name: Set image tag
+        id: tag
+        run: echo "image_tag=${{ secrets.DOCKERHUB_USERNAME }}/${{ inputs.image_name }}:${{ github.sha }}" >> $GITHUB_OUTPUT
 
-      # 5. Compute immutable commit-SHA tag for downstream deployment
-      - name: Compute immutable image tag
-        id: image-ref
-        run: |
-          IMAGE_REPO=$(echo "${{ secrets.DOCKERHUB_USERNAME }}/${{ inputs.image_name }}" | tr '[:upper:]' '[:lower:]')
-          echo "sha_tag=${IMAGE_REPO}:${{ github.sha }}" >> "$GITHUB_OUTPUT"
-
-      # 6. Build and push production image to Docker Hub
+      # Build and push both commit-SHA and latest tags
       - name: Build and push Docker image
-        id: push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        uses: docker/build-push-action@v6
         with:
           context: .
-          file: ./Dockerfile
           push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/${{ inputs.image_name }}:${{ github.sha }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/${{ inputs.image_name }}:latest
           build-args: |
             NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
             NEXT_PUBLIC_STREAM_API_KEY=${{ secrets.NEXT_PUBLIC_STREAM_API_KEY }}
             NEXT_PUBLIC_APP_URL=${{ secrets.NEXT_PUBLIC_APP_URL }}
-            NEXT_PUBLIC_CLERK_BILLING_ENABLED=${{ secrets.NEXT_PUBLIC_CLERK_BILLING_ENABLED || 'true' }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max

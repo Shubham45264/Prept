@@ -65,14 +65,10 @@ Configure these in **GitHub Repository → Settings → Secrets and variables �
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `docker-scan`, `docker-push` | Baked into client bundle during `next build` |
 | `NEXT_PUBLIC_STREAM_API_KEY` | `docker-scan`, `docker-push` | Baked into client bundle during `next build` |
 | `NEXT_PUBLIC_APP_URL` | `docker-scan`, `docker-push` | Public app URL baked into client bundle |
-| `NEXT_PUBLIC_CLERK_BILLING_ENABLED` | `docker-scan`, `docker-push` | Optional (`true` / `false`, defaults to `true` in `Dockerfile`) |
 | `DEPLOY_WEBHOOK_URL` | `cd` | **Option A:** Platform deploy hook URL (Render, Railway, Coolify, Dokploy, Portainer, etc.) |
-| `DEPLOY_WEBHOOK_TOKEN` | `cd` | Optional Bearer token for `DEPLOY_WEBHOOK_URL` |
 | `DEPLOY_HOST` | `cd` | **Option B:** Target Docker server IP/hostname for SSH deploy |
 | `DEPLOY_USER` | `cd` | **Option B:** SSH username on target Docker server |
 | `DEPLOY_SSH_KEY` | `cd` | **Option B:** SSH private key for `DEPLOY_USER` |
-| `DEPLOY_PORT` | `cd` | Optional SSH port (defaults to `22`) |
-| `DEPLOY_ENV_FILE` | `cd` | Optional runtime `.env` path on target host (defaults to `/opt/prept/.env`) |
 | `DAST_TARGET_URL` | `dast` | Optional secret override for OWASP ZAP target URL |
 
 ### Repository Variables (`Settings → Secrets and variables → Actions → Variables`)
@@ -80,7 +76,6 @@ Configure these in **GitHub Repository → Settings → Secrets and variables �
 | --- | --- | --- |
 | `DOCKERHUB_IMAGE_NAME` | `prept` | Docker Hub repository name (`<DOCKERHUB_USERNAME>/<DOCKERHUB_IMAGE_NAME>`) |
 | `DEPENDENCY_SEVERITY_THRESHOLD` | `CRITICAL,HIGH` | Trivy FS severity threshold |
-| `NPM_AUDIT_LEVEL` | `high` | `npm audit --audit-level` threshold |
 | `DOCKER_SEVERITY_THRESHOLD` | `CRITICAL,HIGH` | Trivy container image severity threshold |
 | `DEPLOY_URL` | *(required for CD)* | Public HTTPS URL of the deployed app (used for `/api/health` check and default DAST target) |
 | `DAST_TARGET_URL` | *(falls back to `DEPLOY_URL`)* | Optional variable override for OWASP ZAP target URL |
@@ -109,10 +104,9 @@ Configure these in **GitHub Repository → Settings → Secrets and variables �
 
 ### D. Deployment & Rollback
 Because this repository has no pre-existing cloud provider configuration, [cd.yml](.github/workflows/cd.yml) supports two cloud-agnostic container deployment modes:
-1. **Webhook Deploy (PaaS / Container Manager)**: Set `DEPLOY_WEBHOOK_URL` (and optional `DEPLOY_WEBHOOK_TOKEN`) + `DEPLOY_URL`.
-2. **SSH Docker Host**: Set `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` (and optional `DEPLOY_PORT`, `DEPLOY_ENV_FILE`) + `DEPLOY_URL`. On the host, place your production `.env` at `/opt/prept/.env` (or `DEPLOY_ENV_FILE`) and run `npx prisma db push` during schema updates.
-   - **Automatic Rollback**: `cd.yml` records the previous running image (`PREV_IMAGE`) before replacing the `prept` container; if container startup or `/api/health` verification fails, it automatically rolls back to `PREV_IMAGE`.
-   - **Manual Rollback**: Re-run a previous green workflow on GitHub Actions or run `docker pull <DOCKERHUB_USERNAME>/prept:<previous-sha>` and restart the container.
+1. **Webhook Deploy (PaaS / Container Manager)**: Set `DEPLOY_WEBHOOK_URL` + `DEPLOY_URL`.
+2. **SSH Docker Host**: Set `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` + `DEPLOY_URL`. On the host, place your production `.env` at `/opt/prept/.env` and run `npx prisma db push` during schema updates.
+   - **Rollback**: Re-run a previous green workflow on GitHub Actions or run `docker pull <DOCKERHUB_USERNAME>/prept:<previous-sha>` and restart the container.
 
 ---
 

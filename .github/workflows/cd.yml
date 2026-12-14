@@ -1,47 +1,26 @@
-name: Reusable Continuous Deployment
+name: Continuous Deployment
 
 on:
   workflow_call:
     inputs:
-      image_ref:
-        description: Full Docker image reference (repo:sha) to deploy
+      image_tag:
+        type: string
         required: true
-        type: string
       environment:
-        description: GitHub deployment environment (development, staging, production)
-        required: false
         type: string
-        default: production
+        required: false
+        default: "production"
       deploy_url:
-        description: Public base URL of the deployed app for health verification
-        required: false
         type: string
-      healthcheck_path:
-        description: Health check endpoint path
         required: false
-        type: string
-        default: /api/health
     secrets:
       DEPLOY_WEBHOOK_URL:
-        description: Optional HTTP deploy hook URL (Render, Railway, Coolify, Portainer, etc.)
-        required: false
-      DEPLOY_WEBHOOK_TOKEN:
-        description: Optional Bearer token for the deploy webhook
         required: false
       DEPLOY_HOST:
-        description: Optional Docker host IP or hostname for SSH deployment
         required: false
       DEPLOY_USER:
-        description: Optional SSH username for Docker host deployment
         required: false
       DEPLOY_SSH_KEY:
-        description: Optional SSH private key for Docker host deployment
-        required: false
-      DEPLOY_PORT:
-        description: Optional SSH port (defaults to 22)
-        required: false
-      DEPLOY_ENV_FILE:
-        description: Optional path on target host to runtime .env file (defaults to /opt/prept/.env)
         required: false
 
 permissions:
@@ -49,133 +28,59 @@ permissions:
 
 jobs:
   deploy:
-    name: Deploy Application & Verify Health
     runs-on: ubuntu-latest
     environment:
       name: ${{ inputs.environment }}
       url: ${{ inputs.deploy_url }}
 
     steps:
-      # 1. Verify required deployment target configuration exists without assuming any cloud vendor
-      - name: Validate deployment configuration
-        id: validate
-        env:
-          HAS_WEBHOOK: ${{ secrets.DEPLOY_WEBHOOK_URL != '' }}
-          HAS_SSH: ${{ secrets.DEPLOY_HOST != '' && secrets.DEPLOY_USER != '' && secrets.DEPLOY_SSH_KEY != '' }}
+      # Make sure a deployment target is configured in GitHub Secrets/Variables
+      - name: Check deployment settings
         run: |
-          if [ "$HAS_WEBHOOK" != "true" ] && [ "$HAS_SSH" != "true" ]; then
-            echo "::error::No deployment target configured. Set either DEPLOY_WEBHOOK_URL or (DEPLOY_HOST + DEPLOY_USER + DEPLOY_SSH_KEY) in GitHub Secrets for environment '${{ inputs.environment }}'."
+          if [ -z "${{ secrets.DEPLOY_WEBHOOK_URL }}" ] && [ -z "${{ secrets.DEPLOY_HOST }}" ]; then
+            echo "Error: Set DEPLOY_WEBHOOK_URL or DEPLOY_HOST + DEPLOY_USER + DEPLOY_SSH_KEY in GitHub Secrets."
             exit 1
           fi
           if [ -z "${{ inputs.deploy_url }}" ]; then
-            echo "::error::DEPLOY_URL variable is missing. Configure vars.DEPLOY_URL so health checks and DAST can verify the deployed application."
+            echo "Error: Set DEPLOY_URL in GitHub Variables so we can verify the health check."
             exit 1
           fi
-          echo "mode=$([ "$HAS_WEBHOOK" = "true" ] && echo webhook || echo ssh)" >> "$GITHUB_OUTPUT"
 
-      # 2A. Trigger platform deploy webhook if configured
-      - name: Trigger webhook deployment
-        if: steps.validate.outputs.mode == 'webhook'
-        env:
-          WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
-          WEBHOOK_TOKEN: ${{ secrets.DEPLOY_WEBHOOK_TOKEN }}
+      # Option A: Trigger a platform deploy webhook (Render, Railway, Coolify, etc.)
+      - name: Trigger deploy webhook
+        if: ${{ secrets.DEPLOY_WEBHOOK_URL != '' }}
         run: |
-          AUTH_HEADER=""
-          if [ -n "$WEBHOOK_TOKEN" ]; then
-            AUTH_HEADER="Authorization: Bearer ${WEBHOOK_TOKEN}"
-          fi
-          HTTP_CODE=$(curl -sS -o /tmp/deploy-response.txt -w "%{http_code}" -X POST "$WEBHOOK_URL" \
+          curl -f -X POST "${{ secrets.DEPLOY_WEBHOOK_URL }}" \
             -H "Content-Type: application/json" \
-            ${AUTH_HEADER:+-H "$AUTH_HEADER"} \
-            -d "{\"image\":\"${{ inputs.image_ref }}\",\"sha\":\"${{ github.sha }}\",\"environment\":\"${{ inputs.environment }}\"}")
-          echo "Deploy webhook responded with HTTP ${HTTP_CODE}"
-          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
-            echo "::error::Deployment webhook failed with HTTP ${HTTP_CODE}"
-            exit 1
-          fi
+            -d '{"image":"${{ inputs.image_tag }}"}'
 
-      # 2B. Deploy Docker container over SSH with automatic rollback on failure
-      - name: Deploy container via SSH
-        if: steps.validate.outputs.mode == 'ssh'
+      # Option B: Deploy Docker container via SSH to your server
+      - name: Deploy via SSH
+        if: ${{ secrets.DEPLOY_WEBHOOK_URL == '' && secrets.DEPLOY_HOST != '' }}
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          HOST: ${{ secrets.DEPLOY_HOST }}
-          USER: ${{ secrets.DEPLOY_USER }}
-          PORT: ${{ secrets.DEPLOY_PORT || '22' }}
-          ENV_FILE: ${{ secrets.DEPLOY_ENV_FILE || '/opt/prept/.env' }}
-          NEW_IMAGE: ${{ inputs.image_ref }}
         run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh -o StrictHostKeyChecking=no "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" "
+            docker pull ${{ inputs.image_tag }}
+            docker stop prept || true
+            docker rm prept || true
+            docker run -d --name prept --restart unless-stopped --env-file /opt/prept/.env -p 3000:3000 ${{ inputs.image_tag }}
+          "
+          rm -f ~/.ssh/id_rsa
 
-          ssh -i ~/.ssh/deploy_key -p "$PORT" "${USER}@${HOST}" bash -s <<EOF
-            set -euo pipefail
-            CONTAINER_NAME="prept"
-            PREV_IMAGE=\$(docker inspect --format='{{.Config.Image}}' "\$CONTAINER_NAME" 2>/dev/null || true)
-
-            echo "Pulling \$NEW_IMAGE..."
-            docker pull "$NEW_IMAGE"
-
-            docker rm -f "\$CONTAINER_NAME" 2>/dev/null || true
-            if ! docker run -d \
-              --name "\$CONTAINER_NAME" \
-              --restart unless-stopped \
-              --env-file "$ENV_FILE" \
-              -p 3000:3000 \
-              "$NEW_IMAGE"; then
-              echo "New container failed to start; attempting rollback..."
-              if [ -n "\$PREV_IMAGE" ]; then
-                docker rm -f "\$CONTAINER_NAME" 2>/dev/null || true
-                docker run -d --name "\$CONTAINER_NAME" --restart unless-stopped --env-file "$ENV_FILE" -p 3000:3000 "\$PREV_IMAGE"
-              fi
-              exit 1
-            fi
-            echo "PREV_IMAGE=\$PREV_IMAGE" > /tmp/prept_last_deploy
-          EOF
-          rm -f ~/.ssh/deploy_key
-
-      # 3. Verify deployed application responds healthy
-      - name: Wait for application health check
-        id: healthcheck
+      # Wait and check that /api/health returns HTTP 200
+      - name: Verify app health check
         run: |
-          TARGET="${{ inputs.deploy_url }}${{ inputs.healthcheck_path }}"
-          echo "Checking health endpoint: $TARGET"
-          for attempt in $(seq 1 12); do
-            STATUS=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 10 "$TARGET" || echo "000")
-            echo "Attempt ${attempt}/12 -> HTTP ${STATUS}"
+          for i in 1 2 3 4 5 6; do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${{ inputs.deploy_url }}/api/health" || echo "000")
+            echo "Health check attempt $i -> HTTP $STATUS"
             if [ "$STATUS" = "200" ]; then
               exit 0
             fi
             sleep 10
           done
-          echo "::error::Deployment health check failed after 12 attempts against ${TARGET}"
+          echo "Health check failed!"
           exit 1
-
-      # 4. Roll back SSH container automatically if post-deploy health check failed
-      - name: Roll back SSH deployment on failed health check
-        if: failure() && steps.validate.outputs.mode == 'ssh' && steps.healthcheck.outcome == 'failure'
-        env:
-          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          HOST: ${{ secrets.DEPLOY_HOST }}
-          USER: ${{ secrets.DEPLOY_USER }}
-          PORT: ${{ secrets.DEPLOY_PORT || '22' }}
-          ENV_FILE: ${{ secrets.DEPLOY_ENV_FILE || '/opt/prept/.env' }}
-        run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -p "$PORT" -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
-          ssh -i ~/.ssh/deploy_key -p "$PORT" "${USER}@${HOST}" bash -s <<EOF
-            set -euo pipefail
-            if [ -f /tmp/prept_last_deploy ]; then
-              source /tmp/prept_last_deploy
-              if [ -n "\${PREV_IMAGE:-}" ]; then
-                echo "Rolling back container to \${PREV_IMAGE}..."
-                docker rm -f prept 2>/dev/null || true
-                docker run -d --name prept --restart unless-stopped --env-file "$ENV_FILE" -p 3000:3000 "\$PREV_IMAGE"
-              fi
-            fi
-          EOF
-          rm -f ~/.ssh/deploy_key
