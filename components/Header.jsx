@@ -8,14 +8,14 @@ import { checkUser } from "@/lib/checkUser";
 import { CalendarDays } from "lucide-react";
 import { Users } from "lucide-react";
 import CreditButton from "@/components/CreditButton";
-import RoleRedirect from "@/components/RoleRedirect"; 
+import RoleRedirect from "@/components/RoleRedirect";
 
 
 const Header = async () => {
   const user = await checkUser();
 
   return (
-    <nav className="fixed top-0 inset-x-0 z-50 flex items-center justify-between px-10 py-3 border-b border-white/7 backdrop-blur-xl">
+    <nav className="fixed top-0 inset-x-0 z-50 h-16 flex items-center justify-between px-4 sm:px-8 border-b border-white/10 bg-black/85 backdrop-blur-xl">
 
       {/* Logo */}
       <Link href={"/"}>
@@ -73,7 +73,12 @@ const Header = async () => {
                 </Link>
 
               </Button>
-              <Button variant="default" asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-white/10 bg-white/5 text-stone-200 hover:bg-white/10 hover:text-white"
+                asChild
+              >
                 <Link href="/appointments">
                   <CalendarDays size={16} />
                   <span className="hidden md:inline">My Appointments</span>
@@ -85,8 +90,11 @@ const Header = async () => {
           {/* Credits  */}
           <CreditButton
             role={user?.role === "INTERVIEWEE" ? "INTERVIEWEE" : "INTERVIEWER"}
-            credits={user?.role === "INTERVIEWER" ? user?.creditsBalance : user?.credits
-              ?? 0}
+            credits={
+              user?.role === "INTERVIEWER"
+                ? (user?.creditBalance ?? 0)
+                : (user?.credits ?? 0)
+            }
           />
           <UserButton />
         </Show>

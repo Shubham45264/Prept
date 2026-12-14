@@ -10,12 +10,17 @@ export const getCurrentUser = async () => {
   const dbUser = await db.user.findUnique({
     where: { clerkUserId: user.id },
     select: {
+      email: true,
       role: true,
       name: true,
       title: true,
       company: true,
+      yearsExp: true,
+      bio: true,
+      categories: true,
       imageUrl: true,
       credits: true,
+      creditBalance: true,
     },
   });
 

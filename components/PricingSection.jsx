@@ -5,6 +5,9 @@ import { CheckoutButton } from "@clerk/nextjs/experimental";
 import { SignInButton } from "@clerk/nextjs";
 import { Button } from "@/components/ui/button";
 import { PLANS } from "@/lib/data";
+import { toast } from "sonner";
+
+const isBillingEnabled = process.env.NEXT_PUBLIC_CLERK_BILLING_ENABLED !== "false";
 
 export default function PricingSection() {
   const { has, userId } = useAuth();
@@ -26,6 +29,12 @@ export default function PricingSection() {
     <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
       {PLANS.map((plan) => {
         const isActive = activePlanSlug === plan.slug;
+        const ctaLabel =
+          activePlanSlug === "pro" && plan.slug === "starter"
+            ? "Downgrade"
+            : activePlanSlug === "starter" && plan.slug === "pro"
+            ? "Upgrade →"
+            : "Get started →";
 
         return (
           <div
@@ -105,7 +114,7 @@ export default function PricingSection() {
                   </Button>
                 </SignInButton>
               )
-            ) : isSignedIn ? (
+            ) : isSignedIn && isBillingEnabled ? (
               <CheckoutButton
                 planId={plan.planId}
                 planPeriod="month"
@@ -123,13 +132,21 @@ export default function PricingSection() {
                   variant={plan.featured ? "gold" : "outline"}
                   className="w-full"
                 >
-                  {activePlanSlug === "pro" && plan.slug === "starter"
-                    ? "Downgrade"
-                    : activePlanSlug === "starter" && plan.slug === "pro"
-                    ? "Upgrade →"
-                    : "Get started →"}
+                  {ctaLabel}
                 </Button>
               </CheckoutButton>
+            ) : isSignedIn ? (
+              <Button
+                variant={plan.featured ? "gold" : "outline"}
+                className="w-full"
+                onClick={() =>
+                  toast.info(
+                    "Billing is disabled in Clerk Dashboard. Enable Clerk Billing and set NEXT_PUBLIC_CLERK_BILLING_ENABLED=true to test checkout."
+                  )
+                }
+              >
+                {ctaLabel}
+              </Button>
             ) : (
               // Paid plan, signed out → sign in first
               <SignInButton mode="modal">

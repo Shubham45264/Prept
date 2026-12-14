@@ -2,18 +2,23 @@
 
 import { useState } from "react";
 import { useAuth } from "@clerk/nextjs";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Calendar, Clock, Video, Sparkles } from "lucide-react";
+import { Calendar, Clock, Video, Sparkles, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { FeedbackModal } from "./FeedbackModal";
 import { formatDate, formatDuration, formatTime } from "@/lib/helpers";
 import { RATING_LABEL, RATING_STYLES, STATUS_STYLES } from "@/lib/data";
+import { syncBookingFeedback } from "@/actions/call";
 
 export function AppointmentCard({ booking, mode, isPast = false }) {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [syncingFeedback, setSyncingFeedback] = useState(false);
   const { has } = useAuth();
+  const router = useRouter();
 
   const {
     startTime,
@@ -39,6 +44,26 @@ export function AppointmentCard({ booking, mode, isPast = false }) {
       : "border-amber-400/20 bg-amber-400/5 text-amber-400";
 
   const isUpcoming = status === "SCHEDULED";
+
+  const handleSyncFeedback = async () => {
+    if (syncingFeedback) return;
+    setSyncingFeedback(true);
+    try {
+      const res = await syncBookingFeedback({ bookingId: booking.id });
+      if (res?.ok) {
+        toast.success("AI feedback generated!");
+        router.refresh();
+      } else {
+        toast.info(
+          "No speech/chat transcript found yet. If the call just ended, wait a few seconds and try again."
+        );
+      }
+    } catch (err) {
+      toast.error(err?.message || "Failed to generate AI feedback");
+    } finally {
+      setSyncingFeedback(false);
+    }
+  };
 
   return (
     <>
@@ -179,8 +204,29 @@ export function AppointmentCard({ booking, mode, isPast = false }) {
               </Button>
             )}
 
-            {feedback &&
-              (has?.({ plan: "starter" }) || has?.({ plan: "pro" })) && (
+            {!feedback && streamCallId && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={syncingFeedback}
+                className="gap-1.5 border-amber-400/20 text-amber-400 hover:bg-amber-400/10 hover:border-amber-400/40"
+                onClick={handleSyncFeedback}
+              >
+                {syncingFeedback ? (
+                  <>
+                    <Loader2 size={12} className="animate-spin" />
+                    Generating Feedback…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles size={12} />
+                    Generate AI Feedback
+                  </>
+                )}
+              </Button>
+            )}
+
+            {feedback && (
                 <>
                   <Button
                     variant="outline"

@@ -9,7 +9,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { AlertCircle } from 'lucide-react';
-import { PricingTable } from '@clerk/nextjs';
+import PricingSection from '@/components/PricingSection';
 
 const UpgradeModal = ({ open, onOpenChange, reason }) => {
   return (
@@ -32,16 +32,7 @@ const UpgradeModal = ({ open, onOpenChange, reason }) => {
           </div>
         </DialogHeader>
         <div className='px-2 pb-6'>
-          <PricingTable checkoutProps={{
-          appearance: {
-            elements: {
-              drawerRoot: {
-                zIndex: 2000,
-              }
-            }
-          }
-        }
-        } />
+          <PricingSection />
         </div>
       </DialogContent>
     </Dialog>

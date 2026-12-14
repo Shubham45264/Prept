@@ -1,0 +1,113 @@
+name: DevSecOps CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - master
+      - main
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target deployment environment
+        required: false
+        type: choice
+        default: production
+        options:
+          - production
+          - staging
+          - development
+
+# Principle of least privilege: read-only token at workflow root
+permissions:
+  contents: read
+
+# Prevent concurrent overlapping deployments on the same branch
+concurrency:
+  group: devsecops-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # ── Stage 1: Parallel CI Quality & Security Gates ──────────────────────────
+  code-quality:
+    name: 1. Code Quality
+    uses: ./.github/workflows/code-quality.yml
+    with:
+      node_version: "22"
+
+  secret-scanning:
+    name: 2. Secret Scanning
+    uses: ./.github/workflows/secret-scanning.yml
+    secrets:
+      GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+
+  dependency-scan:
+    name: 3. Dependency Scan
+    uses: ./.github/workflows/dependency-scan.yml
+    with:
+      node_version: "22"
+      severity_threshold: ${{ vars.DEPENDENCY_SEVERITY_THRESHOLD || 'CRITICAL,HIGH' }}
+      npm_audit_level: ${{ vars.NPM_AUDIT_LEVEL || 'high' }}
+
+  docker-scan:
+    name: 4. Docker Security Scan
+    uses: ./.github/workflows/docker-scan.yml
+    with:
+      severity_threshold: ${{ vars.DOCKER_SEVERITY_THRESHOLD || 'CRITICAL,HIGH' }}
+      ignore_unfixed: "true"
+    secrets: inherit
+
+  sonar-scan:
+    name: 5. SonarQube Analysis
+    uses: ./.github/workflows/sonar-scan.yml
+    with:
+      node_version: "22"
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+
+  code-test:
+    name: 6. Code Testing
+    uses: ./.github/workflows/code-test.yml
+    with:
+      node_version: "22"
+
+  # ── Stage 2: Build & Publish Docker Image (only after all CI checks pass) ──
+  docker-push:
+    name: 7. Docker Image Publish
+    needs:
+      - code-quality
+      - secret-scanning
+      - dependency-scan
+      - docker-scan
+      - sonar-scan
+      - code-test
+    uses: ./.github/workflows/docker-push.yml
+    with:
+      image_name: ${{ vars.DOCKERHUB_IMAGE_NAME || 'prept' }}
+      environment: ${{ inputs.environment || 'production' }}
+    secrets: inherit
+
+  # ── Stage 3: Continuous Deployment ─────────────────────────────────────────
+  deploy:
+    name: 8. Application Deployment
+    needs:
+      - docker-push
+    uses: ./.github/workflows/cd.yml
+    with:
+      image_ref: ${{ needs.docker-push.outputs.image_tag }}
+      environment: ${{ inputs.environment || 'production' }}
+      deploy_url: ${{ vars.DEPLOY_URL }}
+      healthcheck_path: /api/health
+    secrets: inherit
+
+  # ── Stage 4: Dynamic Application Security Testing (post-deploy) ────────────
+  dast:
+    name: 9. DAST Security Scan
+    needs:
+      - deploy
+    uses: ./.github/workflows/dast.yml
+    with:
+      target_url: ${{ vars.DAST_TARGET_URL || vars.DEPLOY_URL }}
+      fail_on_alerts: false
+    secrets:
+      DAST_TARGET_URL: ${{ secrets.DAST_TARGET_URL }}

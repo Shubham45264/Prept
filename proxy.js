@@ -9,8 +9,11 @@ const isProtectedRoute = createRouteMatcher([
   "/onboarding(.*)",
 ]);
 
-// Trusted external webhooks — skip Arcjet entirely
-const isWebhookRoute = createRouteMatcher(["/api/webhooks/stream(.*)"]);
+// Trusted external webhooks and health checks — skip Arcjet bot filtering
+const isPublicBypassRoute = createRouteMatcher([
+  "/api/webhooks/stream(.*)",
+  "/api/health",
+]);
 
 const aj = arcjet({
   key: process.env.ARCJET_KEY,
@@ -24,8 +27,8 @@ const aj = arcjet({
 });
 
 export default clerkMiddleware(async (auth, req) => {
-  // Skip Arcjet for trusted webhook routes
-  if (!isWebhookRoute(req)) {
+  // Skip Arcjet for trusted webhook and health-check routes
+  if (!isPublicBypassRoute(req)) {
     const decision = await aj.protect(req);
     if (decision.isDenied()) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });

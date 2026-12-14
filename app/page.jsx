@@ -10,7 +10,6 @@ import MockUI from "@/components/MockUI"
 import { Wallet, Bot } from "lucide-react"
 import PricingSection from "@/components/PricingSection"
 import { GravityStarsBackground } from "@/components/animate-ui/components/backgrounds/gravity-stars"
-import { PricingTable } from "@clerk/nextjs"
 
 export default function Home() {
   return (
@@ -249,16 +248,7 @@ export default function Home() {
 
           </p>
         </div>
-        <PricingTable checkoutProps={{
-          appearance: {
-            elements: {
-              drawerRoot: {
-                zIndex: 2000,
-              }
-            }
-          }
-        }
-        } />
+        <PricingSection />
       </section>
 
       <section className="relative z-10 pb-28 max-w-5xl mx-auto px-6">

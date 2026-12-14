@@ -1,7 +1,7 @@
 "use server";
 
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import { currentUser } from "@clerk/nextjs/server";
+import { generateJsonWithGemini } from "@/lib/gemini";
 
 const CATEGORY_PROMPTS = {
   FRONTEND: "React, JavaScript, CSS, performance, accessibility, browser APIs",
@@ -14,6 +14,8 @@ const CATEGORY_PROMPTS = {
     "distributed systems, scalability, databases, microservices, caching",
   BEHAVIORAL:
     "leadership, teamwork, conflict resolution, career growth, STAR method",
+  PRODUCT_DESIGN:
+    "product sense, user research, metrics, prioritization, UX trade-offs",
   DEVOPS: "CI/CD, Docker, Kubernetes, cloud infrastructure, monitoring",
   MOBILE:
     "React Native, iOS/Android, performance, offline support, app lifecycle",
@@ -27,24 +29,17 @@ export const generateInterviewQuestions = async ({ category }) => {
     if (!category || !CATEGORY_PROMPTS[category])
       throw new Error("Invalid category");
 
-    if (!process.env.GEMINI_API_KEY) {
-      throw new Error("GEMINI_API_KEY is not configured in environment variables.");
-    }
-
-    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-    const model = genAI.getGenerativeModel({ model: "gemini-flash-latest" });
-
     const prompt = `You are an expert technical interviewer. Generate 6 interview questions for a ${category} role covering: ${CATEGORY_PROMPTS[category]}.
 
-For each question, provide a concise but complete answer (2-4 sentences) that an interviewer can use to evaluate responses.
+Do NOT include answers or explanations—only provide the questions.
 
 Respond ONLY with a valid JSON array. No markdown, no backticks, no explanation. Example format:
-[{"question": "...", "answer": "..."}, {"question": "...", "answer": "..."}]`;
+[{"question": "..."}, {"question": "..."}]`;
 
-    const result = await model.generateContent(prompt);
-    const text = result.response.text().trim();
-    const clean = text.replace(/^```json|^```|```$/gm, "").trim();
-    const questions = JSON.parse(clean);
+    const questions = await generateJsonWithGemini(prompt);
+    if (!Array.isArray(questions)) {
+      throw new Error("Invalid question list format returned by Gemini.");
+    }
 
     return { questions };
   } catch (error) {

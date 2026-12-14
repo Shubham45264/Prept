@@ -71,15 +71,10 @@ export default function AIQuestionsPanel({ categories }) {
           {questions.map((q, i) => (
             <div
               key={i}
-              className="rounded-xl border border-white/8 bg-[#141417] p-4 flex flex-col gap-2"
+              className="rounded-xl border border-white/8 bg-[#141417] p-4"
             >
               <p className="text-sm text-stone-200 font-medium leading-snug">
                 {i + 1}. {q.question}
-              </p>
-              <div className="h-px bg-white/5" />
-              <p className="text-xs text-stone-500 font-light leading-relaxed">
-                <span className="text-amber-400/70 font-medium">Answer: </span>
-                {q.answer}
               </p>
             </div>
           ))}

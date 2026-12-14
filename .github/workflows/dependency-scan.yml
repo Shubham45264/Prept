@@ -1,0 +1,54 @@
+name: Dependency Scan
+
+on:
+  workflow_call:
+    inputs:
+      severity:
+        type: string
+        required: false
+        default: "CRITICAL,HIGH"
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      # Check npm packages for known vulnerabilities and save report
+      - name: Run npm audit
+        run: |
+          npm audit --omit=dev --json > npm-audit-report.json || true
+          npm audit --omit=dev --audit-level=high
+
+      # Scan project dependencies using Trivy
+      - name: Run Trivy dependency scan
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          vuln-type: "library"
+          format: "json"
+          output: "trivy-dependency-report.json"
+          severity: ${{ inputs.severity }}
+          ignore-unfixed: true
+          exit-code: "1"
+
+      # Save reports so we can download and inspect them
+      - name: Upload scan reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-scan-reports
+          path: |
+            npm-audit-report.json
+            trivy-dependency-report.json

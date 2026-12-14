@@ -1,0 +1,54 @@
+name: Reusable DAST Security Scan
+
+on:
+  workflow_call:
+    inputs:
+      target_url:
+        description: Deployed application URL to scan with OWASP ZAP (from GitHub Variables or Secrets)
+        required: false
+        type: string
+      fail_on_alerts:
+        description: Fail workflow if ZAP detects baseline alerts
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      DAST_TARGET_URL:
+        description: Optional secret override for the DAST target URL
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  dast-scan:
+    name: OWASP ZAP Baseline DAST
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Resolve target URL from either GitHub Secret or Variable
+      - name: Resolve DAST target URL
+        id: target
+        env:
+          SECRET_URL: ${{ secrets.DAST_TARGET_URL }}
+          INPUT_URL: ${{ inputs.target_url }}
+        run: |
+          URL="${SECRET_URL:-$INPUT_URL}"
+          if [ -z "$URL" ]; then
+            echo "::error::DAST target URL is empty. Set secrets.DAST_TARGET_URL or vars.DAST_TARGET_URL / vars.DEPLOY_URL."
+            exit 1
+          fi
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+
+      # 2. Check out repository (ZAP baseline action writes report files in workspace)
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # 3. Execute OWASP ZAP baseline dynamic scan against the live deployment
+      - name: Run OWASP ZAP Baseline Scan
+        uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
+        with:
+          target: ${{ steps.target.outputs.url }}
+          fail_action: ${{ inputs.fail_on_alerts }}
+          allow_issue_writing: false
+          artifact_name: zap-dast-report

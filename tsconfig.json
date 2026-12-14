@@ -29,6 +29,6 @@
     "**/*.tsx",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
-, "components/theme-provider.jsx", "app/layout.js", "components/demo-components-backgrounds-gravity-stars.jsx", "app/page.jsx"  ],
+, "components/theme-provider.jsx", "app/layout.js", "app/page.jsx"  ],
   "exclude": ["node_modules"]
 }

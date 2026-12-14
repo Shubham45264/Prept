@@ -1,0 +1,38 @@
+name: Code Quality
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  code-quality:
+    runs-on: ubuntu-latest
+    steps:
+      # Download the repo code
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Install Node.js 22
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      # Install packages from package-lock.json
+      - name: Install dependencies
+        run: npm ci
+
+      # Check ESLint rules
+      - name: Run ESLint
+        run: npm run lint
+
+      # Check code formatting with Prettier
+      - name: Check formatting
+        run: npm run format:check
+
+      # Check TypeScript types
+      - name: Run typecheck
+        run: npx prisma generate && npx next typegen && npm run typecheck

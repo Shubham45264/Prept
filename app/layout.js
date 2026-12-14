@@ -7,6 +7,7 @@ import { Lora } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import { dark } from "@clerk/themes";
 import Header from "@/components/Header";
+import Footer from "@/components/Footer";
 import { StarsBackground } from "@/components/animate-ui/components/backgrounds/stars";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -27,7 +28,7 @@ export default function RootLayout({children}) {
   return (
     <ClerkProvider appearance={{theme:dark,}}>
     <html lang="en" suppressHydrationWarning>
-      <body className={`${lora.variable} ${dmSans.variable} font-sans bg-black text-white relative`}>
+      <body className={`${lora.variable} ${dmSans.variable} font-sans bg-black text-white relative min-h-screen flex flex-col`}>
         {/* Global Stars Backdrop */}
         <StarsBackground className="fixed inset-0 -z-50 w-screen h-screen pointer-events-none" />
         
@@ -41,17 +42,14 @@ export default function RootLayout({children}) {
             disableTransitionOnChange
           >
           
-          <main className="min-h-screen relative z-10">
+          <main className="flex-1 relative z-10">
             {children}
           </main>
 
           <Toaster richColors/>
 
            {/* {Footer} */}
-
-         <footer className="relative z-10 w-full border-t border-white/10 py-12 mx-auto px-6 flex flex-wrap items-center justify-center text-stone-400">
-         Made with ❤️ by Shubham
-         </footer>
+          <Footer />
 
         </ThemeProvider>
       </body>

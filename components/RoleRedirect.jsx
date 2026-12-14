@@ -1,7 +1,6 @@
 "use client"
 
-import React from "react";
-import { usePathname,useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 const INTERVIEWER_ONLY = ["/appointments"]
@@ -17,11 +16,9 @@ useEffect(() => {
     router.replace("/onboarding");
   }
 
-  if(role === "INTERVIEWER" && pathname.startsWith("/onboarding"))
-    router.replace("/dashboard");
-
-  if(role === "INTERVIEWEE" && pathname.startsWith("/onboarding"))
+  if (role === "INTERVIEWEE" && pathname.startsWith("/onboarding")) {
     router.replace("/explore");
+  }
   
   if(
     role === "INTERVIEWER" &&

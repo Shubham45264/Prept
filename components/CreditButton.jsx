@@ -21,11 +21,13 @@ export default function CreditButton({ role, credits }) {
   return (
     <>
       <Button
-        className="border-amber-400/20 text-amber-400 cursor-pointer"
+        variant="outline"
+        size="sm"
+        className="border-amber-400/25 bg-amber-400/10 text-amber-400 hover:bg-amber-400/15 hover:text-amber-300 cursor-pointer"
         onClick={handleClick}
       >
         <Coins size={14} />
-        <span className="opacity-70">
+        <span>
           {credits} {role === "INTERVIEWER" ? "Earned" : "Credits"}
         </span>
       </Button>
