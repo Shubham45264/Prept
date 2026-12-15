@@ -41,14 +41,25 @@ jobs:
             NEXT_PUBLIC_STREAM_API_KEY=${{ secrets.NEXT_PUBLIC_STREAM_API_KEY }}
             NEXT_PUBLIC_APP_URL=${{ secrets.NEXT_PUBLIC_APP_URL }}
 
-      # Scan the Docker image for OS and Node package vulnerabilities
-      - name: Scan image with Trivy
+      # Save JSON report for artifact upload
+      - name: Generate Trivy JSON report
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: "image"
           image-ref: "prept:scan"
           format: "json"
           output: "trivy-docker-report.json"
+          severity: ${{ inputs.severity }}
+          ignore-unfixed: true
+          exit-code: "0"
+
+      # Scan image and print readable table in logs; fail on HIGH/CRITICAL
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: "image"
+          image-ref: "prept:scan"
+          format: "table"
           severity: ${{ inputs.severity }}
           ignore-unfixed: true
           exit-code: "1"
