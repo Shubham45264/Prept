@@ -6,7 +6,7 @@ on:
       severity:
         type: string
         required: false
-        default: "CRITICAL,HIGH"
+        default: "HIGH,CRITICAL"
 
 permissions:
   contents: read
@@ -31,24 +31,19 @@ jobs:
           npm audit --omit=dev --audit-level=high
 
       # Scan project dependencies using Trivy
-      - name: Run Trivy dependency scan
-        uses: aquasecurity/trivy-action@0.36.0
+      - name: Run Trivy Security Scanner
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
-          scan-type: "fs"
-          scan-ref: "."
-          vuln-type: "library"
-          format: "json"
-          output: "trivy-dependency-report.json"
+          scan-type: fs
+          scan-ref: .
+          format: table
           severity: ${{ inputs.severity }}
-          ignore-unfixed: true
-          exit-code: "1"
+          exit-code: 1
 
-      # Save reports so we can download and inspect them
+      # Save report so we can download and inspect it
       - name: Upload scan reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: dependency-scan-reports
-          path: |
-            npm-audit-report.json
-            trivy-dependency-report.json
+          path: npm-audit-report.json

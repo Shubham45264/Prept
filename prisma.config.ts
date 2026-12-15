@@ -1,7 +1,7 @@
-import "dotenv/config";
-import path from "path";
-import { defineConfig } from "prisma/config";
-import { PrismaPg } from "@prisma/adapter-pg";
+import "dotenv/config"
+import path from "path"
+import { defineConfig } from "prisma/config"
+import { PrismaPg } from "@prisma/adapter-pg"
 
 export default defineConfig({
   earlyAccess: true,
@@ -14,7 +14,7 @@ export default defineConfig({
     async adapter(env) {
       return new PrismaPg({
         connectionString: env.DIRECT_URL || env.DATABASE_URL,
-      });
+      })
     },
   },
-});
+})
