@@ -23,13 +23,16 @@ jobs:
       # Use DAST_TARGET_URL secret if provided, otherwise use target_url variable
       - name: Pick target URL
         id: url
+        env:
+          SECRET_URL: ${{ secrets.DAST_TARGET_URL }}
+          INPUT_URL: ${{ inputs.target_url }}
         run: |
-          TARGET="${{ secrets.DAST_TARGET_URL || inputs.target_url }}"
+          TARGET="${SECRET_URL:-$INPUT_URL}"
           if [ -z "$TARGET" ]; then
             echo "Error: Set DAST_TARGET_URL or DEPLOY_URL before running DAST."
             exit 1
           fi
-          echo "target=$TARGET" >> $GITHUB_OUTPUT
+          echo "target=$TARGET" >> "$GITHUB_OUTPUT"
 
       # Run OWASP ZAP baseline scan against the live deployed site
       - name: Run OWASP ZAP Baseline Scan

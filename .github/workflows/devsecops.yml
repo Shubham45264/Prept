@@ -74,6 +74,7 @@ jobs:
     uses: ./.github/workflows/cd.yml
     with:
       image_tag: ${{ needs.docker-push.outputs.image_tag }}
+      image_name: ${{ vars.DOCKERHUB_IMAGE_NAME || 'prept' }}
       environment: ${{ inputs.environment || 'production' }}
       deploy_url: ${{ vars.DEPLOY_URL }}
     secrets: inherit

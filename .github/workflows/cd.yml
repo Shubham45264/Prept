@@ -5,7 +5,11 @@ on:
     inputs:
       image_tag:
         type: string
-        required: true
+        required: false
+      image_name:
+        type: string
+        required: false
+        default: "prept"
       environment:
         type: string
         required: false
@@ -14,6 +18,8 @@ on:
         type: string
         required: false
     secrets:
+      DOCKERHUB_USERNAME:
+        required: false
       DEPLOY_WEBHOOK_URL:
         required: false
       DEPLOY_HOST:
@@ -34,40 +40,68 @@ jobs:
       url: ${{ inputs.deploy_url }}
 
     steps:
-      # Make sure a deployment target is configured in GitHub Secrets/Variables
+      # Check deployment settings and decide whether to use webhook or SSH
+      # Note: GitHub Actions does not allow "secrets.*" directly inside step "if:" conditions,
+      # so we check them here via env vars and save the mode as a step output.
       - name: Check deployment settings
+        id: check
+        env:
+          WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_URL: ${{ inputs.deploy_url }}
+          INPUT_IMAGE_TAG: ${{ inputs.image_tag }}
+          DOCKER_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+          IMAGE_NAME: ${{ inputs.image_name }}
         run: |
-          if [ -z "${{ secrets.DEPLOY_WEBHOOK_URL }}" ] && [ -z "${{ secrets.DEPLOY_HOST }}" ]; then
-            echo "Error: Set DEPLOY_WEBHOOK_URL or DEPLOY_HOST + DEPLOY_USER + DEPLOY_SSH_KEY in GitHub Secrets."
+          if [ -z "$WEBHOOK_URL" ] && { [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_USER" ] || [ -z "$DEPLOY_SSH_KEY" ]; }; then
+            echo "Error: Set DEPLOY_WEBHOOK_URL or (DEPLOY_HOST + DEPLOY_USER + DEPLOY_SSH_KEY) in GitHub Secrets."
             exit 1
           fi
-          if [ -z "${{ inputs.deploy_url }}" ]; then
+          if [ -z "$DEPLOY_URL" ]; then
             echo "Error: Set DEPLOY_URL in GitHub Variables so we can verify the health check."
             exit 1
+          fi
+          IMAGE_TAG="$INPUT_IMAGE_TAG"
+          if [ -z "$IMAGE_TAG" ] && [ -n "$DOCKER_USER" ]; then
+            IMAGE_TAG="${DOCKER_USER}/${IMAGE_NAME}:${{ github.sha }}"
+          fi
+          echo "image_tag=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
+          if [ -n "$WEBHOOK_URL" ]; then
+            echo "mode=webhook" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=ssh" >> "$GITHUB_OUTPUT"
           fi
 
       # Option A: Trigger a platform deploy webhook (Render, Railway, Coolify, etc.)
       - name: Trigger deploy webhook
-        if: ${{ secrets.DEPLOY_WEBHOOK_URL != '' }}
+        if: steps.check.outputs.mode == 'webhook'
+        env:
+          WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+          IMAGE_TAG: ${{ steps.check.outputs.image_tag }}
         run: |
-          curl -f -X POST "${{ secrets.DEPLOY_WEBHOOK_URL }}" \
+          curl -f -X POST "$WEBHOOK_URL" \
             -H "Content-Type: application/json" \
-            -d '{"image":"${{ inputs.image_tag }}"}'
+            -d "{\"image\":\"$IMAGE_TAG\"}"
 
       # Option B: Deploy Docker container via SSH to your server
       - name: Deploy via SSH
-        if: ${{ secrets.DEPLOY_WEBHOOK_URL == '' && secrets.DEPLOY_HOST != '' }}
+        if: steps.check.outputs.mode == 'ssh'
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          IMAGE_TAG: ${{ steps.check.outputs.image_tag }}
         run: |
           mkdir -p ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_rsa
           chmod 600 ~/.ssh/id_rsa
-          ssh -o StrictHostKeyChecking=no "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" "
-            docker pull ${{ inputs.image_tag }}
+          ssh -o StrictHostKeyChecking=no "${DEPLOY_USER}@${DEPLOY_HOST}" "
+            docker pull ${IMAGE_TAG}
             docker stop prept || true
             docker rm prept || true
-            docker run -d --name prept --restart unless-stopped --env-file /opt/prept/.env -p 3000:3000 ${{ inputs.image_tag }}
+            docker run -d --name prept --restart unless-stopped --env-file /opt/prept/.env -p 3000:3000 ${IMAGE_TAG}
           "
           rm -f ~/.ssh/id_rsa
 
