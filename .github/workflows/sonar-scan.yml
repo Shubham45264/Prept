@@ -33,9 +33,33 @@ jobs:
       - name: Run tests with coverage
         run: npm run test:coverage
 
+      # Check that SonarQube secrets are set and SONAR_HOST_URL includes http:// or https://
+      - name: Validate SonarQube settings
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "Error: SONAR_TOKEN is empty. Add SONAR_TOKEN in GitHub Repository Secrets."
+            exit 1
+          fi
+          if [ -z "$SONAR_HOST_URL" ]; then
+            echo "Error: SONAR_HOST_URL is empty. Add SONAR_HOST_URL (e.g. https://sonarcloud.io) in GitHub Repository Secrets."
+            exit 1
+          fi
+          case "$SONAR_HOST_URL" in
+            http://*|https://*) ;;
+            *)
+              echo "Error: SONAR_HOST_URL must start with http:// or https:// (e.g. https://sonarcloud.io)."
+              exit 1
+              ;;
+          esac
+
       # Run SonarQube code scan
       - name: SonarQube Scan
         uses: SonarSource/sonarqube-scan-action@v8
+        with:
+          args: ${{ vars.SONAR_ORGANIZATION != '' && format('-Dsonar.organization={0}', vars.SONAR_ORGANIZATION) || '' }}
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
