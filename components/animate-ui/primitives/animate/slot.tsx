@@ -1,61 +1,82 @@
-'use client';
+"use client"
 
-import * as React from 'react';
-import { motion, isMotionComponent, type HTMLMotionProps } from 'motion/react';
-import { cn } from '@/lib/utils';
+import * as React from "react"
+import { motion, isMotionComponent, type HTMLMotionProps } from "motion/react"
+import { cn } from "@/lib/utils"
 
-type AnyProps = Record<string, unknown>;
+type AnyProps = Record<string, unknown>
 
 type DOMMotionProps<T extends HTMLElement = HTMLElement> = Omit<
   HTMLMotionProps<keyof HTMLElementTagNameMap>,
-  'ref'
-> & { ref?: React.Ref<T> };
+  "ref"
+> & { ref?: React.Ref<T> }
 
 type WithAsChild<Base extends object> =
   | (Base & { asChild: true; children: React.ReactElement })
-  | (Base & { asChild?: false | undefined });
+  | (Base & { asChild?: false | undefined })
 
 type SlotProps<T extends HTMLElement = HTMLElement> = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  children?: any;
-} & DOMMotionProps<T>;
+  children?: any
+} & DOMMotionProps<T>
 
 function mergeRefs<T>(
   ...refs: (React.Ref<T> | undefined)[]
 ): React.RefCallback<T> {
   return (node) => {
     refs.forEach((ref) => {
-      if (!ref) return;
-      if (typeof ref === 'function') {
-        ref(node);
+      if (!ref) return
+      if (typeof ref === "function") {
+        ref(node)
       } else {
-        (ref as React.RefObject<T | null>).current = node;
+        ;(ref as React.RefObject<T | null>).current = node
       }
-    });
-  };
+    })
+  }
 }
 
 function mergeProps<T extends HTMLElement>(
   childProps: AnyProps,
-  slotProps: DOMMotionProps<T>,
+  slotProps: DOMMotionProps<T>
 ): AnyProps {
-  const merged: AnyProps = { ...childProps, ...slotProps };
+  const merged: AnyProps = { ...childProps, ...slotProps }
 
   if (childProps.className || slotProps.className) {
     merged.className = cn(
       childProps.className as string,
-      slotProps.className as string,
-    );
+      slotProps.className as string
+    )
   }
 
   if (childProps.style || slotProps.style) {
     merged.style = {
       ...(childProps.style as React.CSSProperties),
       ...(slotProps.style as React.CSSProperties),
-    };
+    }
   }
 
-  return merged;
+  return merged
+}
+
+const motionComponentCache = new WeakMap<object, React.ElementType>()
+const intrinsicMotionCache = new Map<string, React.ElementType>()
+
+function getMotionComponent(type: React.ElementType): React.ElementType {
+  if (typeof type === "string") {
+    let cached = intrinsicMotionCache.get(type)
+    if (!cached) {
+      cached = motion.create(type)
+      intrinsicMotionCache.set(type, cached)
+    }
+    return cached
+  }
+
+  let cached = motionComponentCache.get(type)
+  if (!cached) {
+    cached = motion.create(type)
+    motionComponentCache.set(type, cached)
+  }
+  return cached
 }
 
 function Slot<T extends HTMLElement = HTMLElement>({
@@ -63,28 +84,25 @@ function Slot<T extends HTMLElement = HTMLElement>({
   ref,
   ...props
 }: SlotProps<T>) {
+  if (!React.isValidElement(children)) return null
+
   const isAlreadyMotion =
-    typeof children.type === 'object' &&
+    typeof children.type === "object" &&
     children.type !== null &&
-    isMotionComponent(children.type);
+    isMotionComponent(children.type)
 
-  const Base = React.useMemo(
-    () =>
-      isAlreadyMotion
-        ? (children.type as React.ElementType)
-        : motion.create(children.type as React.ElementType),
-    [isAlreadyMotion, children.type],
-  );
+  const Base = isAlreadyMotion
+    ? (children.type as React.ElementType)
+    : getMotionComponent(children.type as React.ElementType)
 
-  if (!React.isValidElement(children)) return null;
+  const { ref: childRef, ...childProps } = children.props as AnyProps
 
-  const { ref: childRef, ...childProps } = children.props as AnyProps;
+  const mergedProps = mergeProps(childProps, props)
 
-  const mergedProps = mergeProps(childProps, props);
-
-  return (
-    <Base {...mergedProps} ref={mergeRefs(childRef as React.Ref<T>, ref)} />
-  );
+  return React.createElement(Base, {
+    ...mergedProps,
+    ref: mergeRefs(childRef as React.Ref<T>, ref),
+  })
 }
 
 export {
@@ -93,4 +111,4 @@ export {
   type WithAsChild,
   type DOMMotionProps,
   type AnyProps,
-};
+}
