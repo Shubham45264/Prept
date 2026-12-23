@@ -62,6 +62,8 @@
     "typescript": "^5.9.3"
   },
   "overrides": {
-    "effect": "^3.22.6"
+    "effect": "^3.22.6",
+    "mysql2": "^3.27.0",
+    "domutils": "^4.1.2"
   }
 }
