@@ -26,6 +26,9 @@ ENV NEXT_PUBLIC_STREAM_API_KEY=${NEXT_PUBLIC_STREAM_API_KEY}
 ENV NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
 ENV NEXT_PUBLIC_CLERK_BILLING_ENABLED=${NEXT_PUBLIC_CLERK_BILLING_ENABLED}
 
+# Fail fast if public Clerk key was not provided as a build-arg
+RUN test -n "$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY" || (echo "ERROR: NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY build-arg is required for next build" && exit 1)
+
 RUN npx prisma generate && npx next build --webpack
 
 # 3. Minimal non-root production runtime
@@ -49,7 +52,7 @@ USER nextjs
 
 EXPOSE 3000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 CMD ["node", "server.js"]

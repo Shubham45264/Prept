@@ -17,7 +17,7 @@ on:
       DOCKERHUB_TOKEN:
         required: true
       NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:
-        required: false
+        required: true
       NEXT_PUBLIC_STREAM_API_KEY:
         required: false
       NEXT_PUBLIC_APP_URL:
@@ -54,6 +54,16 @@ jobs:
       - name: Set image tag
         id: tag
         run: echo "image_tag=${{ secrets.DOCKERHUB_USERNAME }}/${{ inputs.image_name }}:${{ github.sha }}" >> $GITHUB_OUTPUT
+
+      # Ensure required public build-time variable is present (never print its value)
+      - name: Validate build arguments
+        env:
+          CLERK_PK: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$CLERK_PK" ]; then
+            echo "Error: NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY secret is missing. Add it in GitHub Repository Secrets before building."
+            exit 1
+          fi
 
       # Build and push both commit-SHA and latest tags
       - name: Build and push Docker image

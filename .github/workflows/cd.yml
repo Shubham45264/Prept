@@ -98,19 +98,27 @@ jobs:
           printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_rsa
           chmod 600 ~/.ssh/id_rsa
           ssh -o StrictHostKeyChecking=no "${DEPLOY_USER}@${DEPLOY_HOST}" "
+            set -e
+            if [ ! -f /opt/prept/.env ]; then
+              echo 'Error: /opt/prept/.env is missing on EC2.'
+              exit 1
+            fi
             sudo docker pull ${IMAGE_TAG}
             sudo docker rm -f prept 2>/dev/null || true
             sudo docker run -d --name prept --restart always --env-file /opt/prept/.env -p 3000:3000 ${IMAGE_TAG}
-            sudo docker ps
+            sudo docker ps --filter name=prept
           "
           rm -f ~/.ssh/id_rsa
 
       # Wait and check that /api/health returns HTTP 200
       - name: Verify app health check
+        id: health
         run: |
-          for i in 1 2 3 4 5 6; do
-            STATUS=$(curl -s -o /dev/null -w "%{http_code}" "${{ inputs.deploy_url }}/api/health" || echo "000")
-            echo "Health check attempt $i -> HTTP $STATUS"
+          TARGET="${{ inputs.deploy_url }}/api/health"
+          echo "Checking: $TARGET"
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            STATUS=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 10 "$TARGET" 2>/dev/null) || STATUS="000"
+            echo "Health check attempt $i/12 -> HTTP $STATUS"
             if [ "$STATUS" = "200" ]; then
               exit 0
             fi
@@ -118,3 +126,21 @@ jobs:
           done
           echo "Health check failed!"
           exit 1
+
+      # Print container status and recent logs if the health check fails (no secrets printed)
+      - name: Show container diagnostics on failure
+        if: failure() && steps.check.outputs.mode == 'ssh' && steps.health.outcome == 'failure'
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh -o StrictHostKeyChecking=no "${DEPLOY_USER}@${DEPLOY_HOST}" "
+            sudo docker ps -a --filter name=prept
+            echo '--- container logs ---'
+            sudo docker logs --tail 50 prept || true
+          "
+          rm -f ~/.ssh/id_rsa
