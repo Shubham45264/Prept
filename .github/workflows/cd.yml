@@ -110,22 +110,33 @@ jobs:
           "
           rm -f ~/.ssh/id_rsa
 
-      # Wait and check that /api/health returns HTTP 200
+      # Wait and check that /api/health returns HTTP 200 on EC2
       - name: Verify app health check
         id: health
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
         run: |
-          TARGET="${{ inputs.deploy_url }}/api/health"
-          echo "Checking: $TARGET"
-          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
-            STATUS=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 10 "$TARGET" 2>/dev/null) || STATUS="000"
-            echo "Health check attempt $i/12 -> HTTP $STATUS"
-            if [ "$STATUS" = "200" ]; then
-              exit 0
-            fi
-            sleep 10
-          done
-          echo "Health check failed!"
-          exit 1
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          STATUS_EXIT=0
+          ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no "${DEPLOY_USER}@${DEPLOY_HOST}" << 'EOF' || STATUS_EXIT=$?
+            for i in {1..12}; do
+              STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/api/health 2>/dev/null) || STATUS="000"
+              echo "Health check attempt $i/12 -> HTTP $STATUS"
+              if [ "$STATUS" = "200" ]; then
+                echo "Prept application is healthy!"
+                exit 0
+              fi
+              sleep 10
+            done
+            echo "Health check failed!"
+            exit 1
+          EOF
+          rm -f ~/.ssh/id_rsa
+          exit $STATUS_EXIT
 
       # Print container status and recent logs if the health check fails (no secrets printed)
       - name: Show container diagnostics on failure
