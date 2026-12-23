@@ -98,10 +98,10 @@ jobs:
           printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_rsa
           chmod 600 ~/.ssh/id_rsa
           ssh -o StrictHostKeyChecking=no "${DEPLOY_USER}@${DEPLOY_HOST}" "
-            docker pull ${IMAGE_TAG}
-            docker stop prept || true
-            docker rm prept || true
-            docker run -d --name prept --restart unless-stopped --env-file /opt/prept/.env -p 3000:3000 ${IMAGE_TAG}
+            sudo docker pull ${IMAGE_TAG}
+            sudo docker rm -f prept 2>/dev/null || true
+            sudo docker run -d --name prept --restart always --env-file /opt/prept/.env -p 3000:3000 ${IMAGE_TAG}
+            sudo docker ps
           "
           rm -f ~/.ssh/id_rsa
 
